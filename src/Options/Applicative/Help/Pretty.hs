@@ -12,6 +12,9 @@ module Options.Applicative.Help.Pretty
   , altSep
   , hangAtIfOver
 
+  , Ann
+  , annotateAnsi
+
   , prettyString
   ) where
 
@@ -26,7 +29,18 @@ import           Prettyprinter.Render.Terminal
 
 import           Prelude
 
-type Doc = PP.Doc AnsiStyle
+data Ann
+  = AnnAnsi AnsiStyle
+  deriving (Show)
+
+annToAnsi :: Ann -> AnsiStyle
+annToAnsi (AnnAnsi x) = x
+--annToAnsi _ = mempty
+
+annotateAnsi :: AnsiStyle -> Doc -> Doc
+annotateAnsi = annotate . AnnAnsi
+
+type Doc = PP.Doc Ann
 type SimpleDoc = SimpleDocStream AnsiStyle
 
 linebreak :: Doc
@@ -103,11 +117,11 @@ hangAtIfOver i j d =
     else
       linebreak <> ifAtRoot (indent i) d
 
-
 renderPretty :: Double -> Int -> Doc -> SimpleDocStream AnsiStyle
 renderPretty ribbonFraction lineWidth
   = layoutPretty LayoutOptions
       { layoutPageWidth = AvailablePerLine lineWidth ribbonFraction }
+  . reAnnotate annToAnsi
 
 prettyString :: Double -> Int -> Doc -> String
 prettyString ribbonFraction lineWidth
