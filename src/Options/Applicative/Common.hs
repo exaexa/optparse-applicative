@@ -150,14 +150,9 @@ searchParser f (AltP p1 p2) = msum
   , searchParser f p2 ]
 searchParser f (SelectP p k) = msum
   [ do p' <- searchParser f p
-       return $ SelectP p' k
-  , case evalParser p of
-      Nothing -> do
-        k' <- searchParser f k
-        return $ SelectP p k'
-      Just (Left a) -> fmap ($ a) <$> searchParser f k
-      Just (Right _) -> mzero
-  ]
+       return (SelectP p' k)
+  , do k' <- searchParser f k
+       return (SelectP p k') ]
 searchParser f (BindP p k) = msum
   [ do p' <- searchParser f p
        return $ BindP p' k
@@ -317,7 +312,6 @@ treeMapParser g = simplify . go False g
           if has_default p1 || has_default p2
             then MarkDefault
             else NoDefault
-
     go r f (SelectP p k) =
       case evalParser p of
         Nothing -> do
@@ -325,8 +319,7 @@ treeMapParser g = simplify . go False g
         Just (Left _) ->
           MultNode [go r f p, go r f k]
         Just (Right _) ->
-          MultNode []
-
+          MultNode [go r f p, AltNode MarkDefault [go r f k]]
     go r f (BindP p k) =
       let go' = go r f p
       in case evalParser p of
