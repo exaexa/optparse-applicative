@@ -55,6 +55,7 @@ import Control.Applicative
 import Control.Monad (guard, mzero, msum, when)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State (StateT(..), get, put, runStateT)
+import Control.Selective (select)
 import Data.List (isPrefixOf)
 import Data.Maybe (maybeToList, isJust, isNothing)
 import Prelude
@@ -147,6 +148,11 @@ searchParser f (MultP p1 p2) = foldr1 (<!>)
 searchParser f (AltP p1 p2) = msum
   [ searchParser f p1
   , searchParser f p2 ]
+searchParser f (SelectP p1 p2) = msum
+  [ do p1' <- searchParser f p1
+       return (select p1' p2)
+  , do p2' <- searchParser f p2
+       return (select p1 p2') ]
 searchParser f (BindP p k) = msum
   [ do p' <- searchParser f p
        return $ BindP p' k
@@ -260,6 +266,7 @@ evalParser (NilP r) = r
 evalParser (OptP _) = Nothing
 evalParser (MultP p1 p2) = evalParser p1 <*> evalParser p2
 evalParser (AltP p1 p2) = evalParser p1 <|> evalParser p2
+evalParser (SelectP p1 p2) = select (evalParser p1) (evalParser p2)
 evalParser (BindP p k) = evalParser p >>= evalParser . k
 
 -- | Map a polymorphic function over all the options of a parser, and collect
@@ -305,7 +312,20 @@ treeMapParser g = simplify . go False g
           if has_default p1 || has_default p2
             then MarkDefault
             else NoDefault
-
+    go r f (SelectP p1 p2) =
+      let p1' = go r f p1
+      in case evalParser p1 of
+        Nothing -> MultNode
+          [ p1'
+          , AltNode MarkDefault
+            [ go r f (Nothing <$ p2)
+            , MultNode []]]
+        Just (Right a) -> MultNode
+          [ p1'
+          , AltNode MarkDefault
+            [ go r f (a <$ p2)
+            , MultNode []]]
+        Just (Left x) -> MultNode [p1', go r f (p2 <*> pure x)]
     go r f (BindP p k) =
       let go' = go r f p
       in case evalParser p of
@@ -317,6 +337,7 @@ treeMapParser g = simplify . go False g
     hasArg (OptP p) = (isArg . optMain) p
     hasArg (MultP p1 p2) = hasArg p1 || hasArg p2
     hasArg (AltP p1 p2) = hasArg p1 || hasArg p2
+    hasArg (SelectP p1 p2) = hasArg p1 || hasArg p2
     hasArg (BindP p _) = hasArg p
 
 simplify :: OptTree a -> OptTree a

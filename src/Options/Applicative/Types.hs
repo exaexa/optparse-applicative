@@ -56,6 +56,7 @@ import Control.Monad.Trans.Except (Except, throwE)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Reader (ReaderT, ask)
 import qualified Control.Monad.Fail as Fail
+import Control.Selective (Selective, select)
 import Data.Semigroup hiding (Option)
 import Prelude
 
@@ -272,6 +273,7 @@ data Parser a
   | OptP (Option a)
   | forall x . MultP (Parser (x -> a)) (Parser x)
   | AltP (Parser a) (Parser a)
+  | forall x . SelectP (Parser (Either x a)) (Parser (x -> a))
   | forall x . BindP (Parser x) (x -> Parser a)
 
 instance Functor Parser where
@@ -279,11 +281,15 @@ instance Functor Parser where
   fmap f (OptP opt) = OptP (fmap f opt)
   fmap f (MultP p1 p2) = MultP (fmap (f.) p1) p2
   fmap f (AltP p1 p2) = AltP (fmap f p1) (fmap f p2)
+  fmap f (SelectP p1 p2) = SelectP (fmap (fmap f) p1) (fmap (f .) p2)
   fmap f (BindP p k) = BindP p (fmap f . k)
 
 instance Applicative Parser where
   pure = NilP . Just
   (<*>) = MultP
+
+instance Selective Parser where
+  select p1 p2 = SelectP p1 p2
 
 newtype ParserM r = ParserM
   { runParserM :: forall x . (r -> Parser x) -> Parser x }
