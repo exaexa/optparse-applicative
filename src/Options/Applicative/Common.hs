@@ -270,7 +270,7 @@ evalParser (NilP r) = r
 evalParser (OptP _) = Nothing
 evalParser (MultP p1 p2) = evalParser p1 <*> evalParser p2
 evalParser (AltP p1 p2) = evalParser p1 <|> evalParser p2
-evalParser (SelectP p k) = evalParser p >>= either (\a -> ($ a) <$> evalParser k) pure
+evalParser (SelectP p k) = select (evalParser p) (evalParser k)
 evalParser (BindP p k) = evalParser p >>= evalParser . k
 
 -- | Map a polymorphic function over all the options of a parser, and collect
